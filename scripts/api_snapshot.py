@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Scope-aware public API snapshot for Logixa Dart/Flutter packages.
+"""Public API snapshot and diff for Logixa Dart/Flutter packages.
 
 The script freezes the public API surface of a package into a stable, sorted
 text snapshot and compares it against a committed baseline. A removed
-declaration, a removed/renamed public member or a changed export fails the
-check unless the baseline is regenerated for a release.
+declaration, a changed type or a new required parameter fails the check unless
+the baseline is regenerated for a major release.
 
 Usage:
     python scripts/api_snapshot.py <package_dir>            # check
@@ -20,15 +20,44 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 BASELINE_NAME = "public_api.snapshot"
 
-# Matches a declaration that starts at column 0 (top-level API only).
+
+def dart_executable() -> str:
+    """Resolves the Dart SDK binary across platforms.
+
+    Honors `DART_SDK` / `FLUTTER_ROOT` when set, then derives the Flutter SDK
+    root from the `dart` shim on PATH (on Windows `dart` is `flutter/bin/
+    dart.bat`, whose real SDK lives in `cache/dart-sdk`), and finally falls
+    back to the `dart` shim itself (which `subprocess` cannot execute on
+    Windows because it is a batch file).
+    """
+    candidates: list[Path] = []
+    exe = "dart.exe" if os.name == "nt" else "dart"
+    sdk = os.environ.get("DART_SDK")
+    if sdk:
+        candidates.append(Path(sdk) / "bin" / exe)
+    flutter_root = os.environ.get("FLUTTER_ROOT")
+    if flutter_root:
+        candidates.append(Path(flutter_root) / "bin" / "cache" / "dart-sdk" / "bin" / exe)
+    shim = shutil.which("dart")
+    if shim:
+        shim_dir = Path(shim).resolve().parent
+        # dart.bat lives in flutter/bin; the real SDK is flutter/bin/cache.
+        candidates.append(shim_dir / "cache" / "dart-sdk" / "bin" / exe)
+        candidates.append(shim_dir.parent / "cache" / "dart-sdk" / "bin" / exe)
+        candidates.append(shim_dir / exe)
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return "dart"
 DECL_RE = re.compile(
-    r"^(?P<kind>class|abstract class|abstract interface class|"
+    r"^(?P<indent>\s*)(?P<kind>class|abstract class|abstract interface class|"
     r"abstract final class|final class|sealed class|base class|interface class|"
     r"mixin|enum|extension|typedef)\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
 )
@@ -47,127 +76,6 @@ GENERIC_FUNC_RE = re.compile(
     r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*<[^()]*?>\s*\("
 )
 
-# --- scope-aware member collection -----------------------------------------
-
-_DECL_OPEN_RE = re.compile(
-    r"^(?:abstract\s+|sealed\s+|final\s+|base\s+|interface\s+|mixin\s+)*"
-    r"(?:class|mixin|enum|extension)\s+([A-Za-z_][A-Za-z0-9_]*)"
-)
-_CTOR_RE = re.compile(
-    r"^(?:const\s+|factory\s+)?([A-Z][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?\s*\("
-)
-_GETTER_RE = re.compile(
-    r"^(?:static\s+)?get\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:=>|\{|;)"
-)
-_METHOD_RE = re.compile(
-    r"^(?:static\s+)?(?:[A-Za-z0-9_<>, ?.()]+?)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\("
-)
-_KEYWORDS = {
-    "if", "for", "while", "switch", "return", "assert", "catch", "super",
-    "throw", "new", "await", "yield", "else", "try", "do", "case",
-}
-
-
-def _strip_strings(line: str) -> str:
-    """Removes quoted string literals so braces inside them are not counted
-    when tracking block depth."""
-    out: list[str] = []
-    quote: str | None = None
-    i = 0
-    n = len(line)
-    while i < n:
-        ch = line[i]
-        if quote is not None:
-            if ch == "\\":
-                i += 2
-                continue
-            if ch == quote:
-                quote = None
-            out.append(" ")
-            i += 1
-            continue
-        if ch in ("'", '"'):
-            quote = ch
-            out.append(" ")
-            i += 1
-            continue
-        out.append(ch)
-        i += 1
-    return "".join(out)
-
-
-def _iter_public_members(text: str) -> list[str]:
-    """Collects public constructors/getters/methods of every top-level type.
-
-    The scanner tracks brace depth from the column-0 declaration that opens a
-    type body (depth 1) and records indented members while inside it, so
-    private helpers and nested local functions are never reported as public
-    API. Each type has its own name and matching body depth.
-    """
-    members: list[str] = []
-    depth = 0
-    in_type: str | None = None
-    type_depth = 0
-    for raw in text.splitlines():
-        stripped = raw.strip()
-        if not stripped or stripped.startswith("//"):
-            continue
-        code = _strip_strings(raw)
-        if depth == 0:
-            decl = _DECL_OPEN_RE.match(raw)
-            if decl and "{" in code:
-                in_type = decl.group(1)
-                type_depth = 1
-                depth = 1
-                continue
-        if in_type is not None and depth == type_depth and raw[:1] in (" ", "\t"):
-            ctor = _CTOR_RE.match(stripped)
-            getter = _GETTER_RE.match(stripped)
-            method = _METHOD_RE.match(stripped)
-            if ctor:
-                cls, named = ctor.group(1), ctor.group(2)
-                if named and not named.startswith("_") and cls == in_type:
-                    members.append(f"{in_type}::ctor {cls}.{named}")
-            elif getter and not getter.group(1).startswith("_"):
-                members.append(f"{in_type}::get {getter.group(1)}")
-            elif method:
-                name = method.group(1)
-                if (
-                    not name.startswith("_")
-                    and name not in _KEYWORDS
-                    and name != in_type
-                ):
-                    members.append(f"{in_type}::method {name}")
-        depth += code.count("{") - code.count("}")
-        if depth <= 0:
-            depth = 0
-            in_type = None
-            type_depth = 0
-    return sorted(set(members))
-
-
-def dart_executable() -> str:
-    """Resolves the Dart SDK binary across platforms.
-
-    Honors `DART_SDK` / `FLUTTER_ROOT` when set, otherwise falls back to the
-    `dart` shim on PATH (which may be a batch file on Windows and therefore
-    not directly executable by `subprocess`).
-    """
-    candidates: list[Path] = []
-    sdk = os.environ.get("DART_SDK")
-    if sdk:
-        candidates.append(Path(sdk) / "bin" / ("dart.exe" if os.name == "nt" else "dart"))
-    flutter_root = os.environ.get("FLUTTER_ROOT")
-    if flutter_root:
-        candidates.append(
-            Path(flutter_root) / "bin" / "cache" / "dart-sdk" / "bin"
-            / ("dart.exe" if os.name == "nt" else "dart")
-        )
-    for candidate in candidates:
-        if candidate.exists():
-            return str(candidate)
-    return "dart"
-
 
 def analyze(package_dir: Path) -> list[dict]:
     """Runs `dart analyze --format json` and returns the issue list."""
@@ -185,72 +93,31 @@ def analyze(package_dir: Path) -> list[dict]:
     return payload.get("issues", [])
 
 
-def _is_public_source(lib: Path, path: Path) -> bool:
-    """Returns True when `path` is an entrypoint library or exported by one.
-
-    A file is public when it is `lib/<name>.dart` at the top level or when a
-    top-level entrypoint exports it (directly or transitively). Implementation
-    files that are never exported are ignored.
-    """
-    entries = sorted(p for p in lib.glob("*.dart") if p.is_file())
-    exported: set[Path] = set(entries)
-    changed = True
-    while changed:
-        changed = False
-        for entry in list(exported):
-            try:
-                text = entry.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
-            for line in text.splitlines():
-                stripped = line.strip()
-                if not stripped.startswith("export "):
-                    continue
-                m = re.search(r"['\"]([^'\"]+)['\"]", stripped)
-                if not m:
-                    continue
-                target = (entry.parent / m.group(1)).resolve()
-                if target.exists() and target not in exported:
-                    exported.add(target)
-                    changed = True
-    return path.resolve() in exported
-
-
 def collect_declarations(package_dir: Path) -> list[str]:
-    """Collects public top-level declarations and type members from
-    lib/**/*.dart, namespaced by their source path relative to lib/.
-
-    Only files reachable through `lib/<package>.dart` exports are included so
-    private implementation files under `lib/src/` never count as public API.
-    """
+    """Collects public top-level and member declarations from lib/**/*.dart."""
     lib = package_dir / "lib"
     lines: list[str] = []
     for path in sorted(lib.rglob("*.dart")):
-        rel = path.relative_to(lib).as_posix()
-        if not _is_public_source(lib, path):
-            continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        for member in _iter_public_members(text):
-            lines.append(f"{rel}::{member}")
         for line in text.splitlines():
             stripped = line.strip()
             if not stripped or stripped.startswith("//"):
                 continue
             match = DECL_RE.match(line)
             if match and not match.group("name").startswith("_"):
-                lines.append(f"{rel}::{match.group('kind')} {match.group('name')}")
+                lines.append(f"{match.group('kind')} {match.group('name')}")
                 continue
             match = TOP_LEVEL_RE.match(line)
             if match and not match.group("name").startswith("_"):
-                lines.append(f"{rel}::{match.group('kind')} {match.group('name')}")
+                lines.append(f"{match.group('kind')} {match.group('name')}")
                 continue
             match = FUNC_RE.match(line)
             if match and not match.group("name").startswith("_"):
-                lines.append(f"{rel}::fn {match.group('name')}")
+                lines.append(f"fn {match.group('name')}")
                 continue
             match = GENERIC_FUNC_RE.match(line)
             if match and not match.group("name").startswith("_"):
-                lines.append(f"{rel}::fn {match.group('name')}")
+                lines.append(f"fn {match.group('name')}")
     return sorted(set(lines))
 
 

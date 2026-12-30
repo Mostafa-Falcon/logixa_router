@@ -25,6 +25,7 @@ class LxRouter {
   LxRouter({
     required List<LxRoute> routes,
     String? initialLocation,
+    this.notFoundLocation,
     List<LxRouteGuard> globalGuards = const <LxRouteGuard>[],
     List<LxNavigationObserver> observers = const <LxNavigationObserver>[],
     this.maxRedirects = 8,
@@ -34,6 +35,13 @@ class LxRouter {
        _initialLocation = initialLocation {
     if (maxRedirects < 1) {
       throw ArgumentError.value(maxRedirects, 'maxRedirects', 'Must be >= 1.');
+    }
+    if (notFoundLocation != null && _matcher.match(notFoundLocation!) == null) {
+      throw ArgumentError.value(
+        notFoundLocation,
+        'notFoundLocation',
+        'Fallback notFoundLocation must match a declared route.',
+      );
     }
     if (initialLocation != null) {
       final initialMatch = _matcher.match(initialLocation);
@@ -47,6 +55,10 @@ class LxRouter {
   final List<LxRouteGuard> _globalGuards;
   final List<LxNavigationObserver> _observers;
   final String? _initialLocation;
+
+  /// Optional fallback route location navigated to when no route matches
+  /// (e.g. `'/404'`). Guards still evaluate on the fallback location.
+  final String? notFoundLocation;
 
   /// Maximum redirect hops allowed during a single navigation resolution.
   final int maxRedirects;
@@ -147,6 +159,13 @@ class LxRouter {
     return popped as T?;
   }
 
+  /// Pushes [location] and resolves once guards commit or reject/cancel the
+  /// request, without awaiting pop completion.
+  Future<LxNavigationResult> pushAndAwaitCommit(
+    String location, {
+    Object? extra,
+  }) => _navigate(location, _NavMutation.push, extra: extra);
+
   /// Pushes a named route onto the stack and awaits its pop result.
   Future<T?> pushNamed<T>(
     String name, {
@@ -207,9 +226,11 @@ class LxRouter {
   }
 
   /// Pops the top entry when [canPop] is `true`, completing its `push` future
-  /// with [result]. Returns `true` if an entry was popped.
+  /// with [result] and cancelling any in-flight async guard transition.
   bool pop<T>([T? result]) {
     if (_disposed || !canPop) return false;
+    // Back action during an async navigation cancels the in-flight transition.
+    _activeRequestToken++;
     final removed = _stack.removeLast();
     removed.completeWith(result);
     final top = current;
@@ -220,13 +241,64 @@ class LxRouter {
     return true;
   }
 
+  /// Pops even the sole remaining overlay entry (intended for root overlays).
+  bool popTopOverlay<T>([T? result]) {
+    if (_disposed || _stack.isEmpty) return false;
+    _activeRequestToken++;
+    final removed = _stack.removeLast();
+    removed.completeWith(result);
+    final top = current;
+    for (final observer in _observers) {
+      observer.onPop(removed, top, result);
+    }
+    _notifyListeners();
+    return true;
+  }
+
+  /// Clears all stack entries cleanly, completing pending `push` futures with
+  /// `null` and cancelling any in-flight async navigation.
+  void clearStack() {
+    if (_disposed) return;
+    _activeRequestToken++;
+    if (_stack.isEmpty) return;
+    for (final old in _stack.reversed) {
+      old.completeWith(null);
+    }
+    _stack.clear();
+    _notifyListeners();
+  }
+
+  /// Serializes the current stack to canonical URI strings for restoration.
+  List<String> saveState() => <String>[
+    for (final entry in _stack) entry.location,
+  ];
+
+  /// Restores stack entries synchronously from canonical URI strings produced
+  /// by [saveState].
+  void restoreState(List<String> locations) {
+    if (_disposed) return;
+    _activeRequestToken++;
+    for (final old in _stack.reversed) {
+      old.completeWith(null);
+    }
+    _stack.clear();
+    for (final loc in locations) {
+      final matched = _matcher.match(loc);
+      if (matched != null) {
+        _stack.add(LxNavigationEntry(id: ++_nextEntryId, match: matched));
+      }
+    }
+    _notifyListeners();
+  }
+
   /// Async-friendly companion to [pop] matching Flutter navigator ergonomics.
   Future<bool> maybePop<T>([T? result]) async => pop<T>(result);
 
   /// Pops entries until [predicate] returns `true` for the top entry or only
-  /// one root entry remains.
+  /// one root entry remains. Cancels any in-flight async navigation.
   void popUntil(bool Function(LxNavigationEntry entry) predicate) {
     if (_disposed || _stack.length <= 1) return;
+    _activeRequestToken++;
     var mutated = false;
     while (_stack.length > 1 && !predicate(_stack.last)) {
       final removed = _stack.removeLast();
@@ -290,6 +362,14 @@ class LxRouter {
       }
 
       if (match == null) {
+        final fallback = notFoundLocation;
+        if (fallback != null && currentLocation != fallback) {
+          for (final observer in _observers) {
+            observer.onRedirect(currentLocation, fallback);
+          }
+          currentLocation = fallback;
+          continue;
+        }
         for (final observer in _observers) {
           observer.onRejected(
             currentLocation,

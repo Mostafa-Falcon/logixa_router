@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0
+
+- **Stateful Shell & Nested Branch Stacks:** Added `LxShellRouter` and
+  `LxNavigationBranch` for multi-branch/tab navigation with independent history
+  stacks, root-level overlay routing (`useRootNavigator`), and branch reset.
+- **Deep Link Handler:** Added `LxDeepLinkHandler` with configurable
+  `allowedSchemes`, `allowedHosts`, `stripPrefix`, and safe dispatch onto
+  `LxRouter`.
+- **Typed Parameter Codecs (No Codegen):** Added `LxRouteParam<T>`
+  (`LxStringParam`, `LxIntParam`, `LxDoubleParam`, `LxBoolParam`, `LxEnumParam`)
+  with automatic constraint suggestions and round-trip encode/decode.
+- **State Restoration & 404 Fallback:** Added `saveState()` / `restoreState()`
+  to `LxRouter` and `LxShellRouter`, optional `notFoundLocation` fallback
+  routing, and cancellation of in-flight async guards when `pop()`/`popUntil()`
+  fires mid-transition.
+- **Performance Optimization:** Added fast plain-path parsing in
+  `LxRouteLocation.parse`, two-literal bucket indexing in `LxRouteMatcher`,
+  and zero-closure fast-path matching.
+
 ## 0.2.2
 
 - **First published release of the routing package.** `0.2.0` and `0.2.1`

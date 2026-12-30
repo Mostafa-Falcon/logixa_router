@@ -19,7 +19,7 @@ A typed, predictable routing and pure-Dart navigation engine for Dart and Flutte
 
 ```yaml
 dependencies:
-  logixa_router: ^0.2.2
+  logixa_router: ^0.3.0
 ```
 
 ```dart
@@ -34,20 +34,19 @@ import 'package:logixa_router/logixa_router.dart';
 - Async guard cancellation and redirect loop detection built into the engine.
 - Zero dependency on `logixa_state`, `logixa_design_system`, GetX, or BLoC.
 
-## Current scope (0.2.2)
+## Current scope (0.3.0)
 
 Implemented and tested:
 - Immutable route definitions and defensive immutability across `LxRouteLocation` and `LxRouteMatch`.
 - Backtracking optional parameters (`:id?`), regex parameter constraints (`constraints`), and catch-all wildcards (`*path`, `*path?`).
 - Lexicographical specificity ranking (static segments before constrained params, required params, optional params, and wildcards).
-- Multi-value `queryParametersAll` + typed query accessors (`queryInt`, `queryDouble`, `queryBool`, `queryList`).
+- Multi-value `queryParametersAll` + typed `LxRouteParam<T>` bidirectional codecs (`LxIntParam`, `LxDoubleParam`, `LxBoolParam`, `LxEnumParam`) without mandatory codegen.
 - Named route generation (`buildPath`, `locationOf`) with validation and URI encoding.
-- Pure-Dart `LxRouter` navigation engine (`go`, `push`, `pop`, `maybePop`, `replace`, `pushReplacement`, `popUntil`, named helpers) with sync/async `LxRouteGuard`s, redirect loop detection, concurrent request cancellation, and `LxNavigationObserver`.
+- Pure-Dart `LxRouter` navigation engine (`go`, `push`, `pop`, `maybePop`, `replace`, `pushReplacement`, `popUntil`, named helpers) with sync/async `LxRouteGuard`s, redirect loop detection, concurrent & back-press cancellation, `notFoundLocation` fallback, stack `saveState`/`restoreState`, and `LxNavigationObserver`.
+- Stateful nested branch stacks (`LxShellRouter`, `LxNavigationBranch`) with root-overlay support and `LxDeepLinkHandler` scheme/host filtering.
 
 Planned next milestones:
-- Flutter `RouterDelegate` / `Navigator` adapter (`package:logixa_router_flutter` or `flutter` library entrypoint).
-- Nested shell / branch stacks (`StatefulShell` equivalent).
-- Platform deep links, browser history synchronization, and state restoration.
+- Companion Flutter adapter package (`package:logixa_router_flutter` wrapping `RouterDelegate`, `RouteInformationParser`, `Navigator`, and transitions) so `logixa_router` remains 100% pure Dart.
 
 ## Quick start
 
