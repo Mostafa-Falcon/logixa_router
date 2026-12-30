@@ -9,7 +9,8 @@ class LxRouteMatcher {
     final names = <String>{};
     for (final route in this.routes) {
       if (!names.add(route.name)) {
-        throw ArgumentError.value(route.name, 'routes', 'Duplicate route name.');
+        throw ArgumentError.value(
+            route.name, 'routes', 'Duplicate route name.');
       }
       _validatePattern(route.path);
     }
@@ -57,7 +58,8 @@ class LxRouteMatcher {
 
   static void _validatePattern(String pattern) {
     if (!pattern.startsWith('/')) {
-      throw ArgumentError.value(pattern, 'path', 'Route paths must be absolute.');
+      throw ArgumentError.value(
+          pattern, 'path', 'Route paths must be absolute.');
     }
     final segments = pattern.split('/').where((s) => s.isNotEmpty);
     final parameterNames = <String>{};
@@ -65,14 +67,18 @@ class LxRouteMatcher {
       if (segment.startsWith(':')) {
         final optional = segment.endsWith('?');
         final name = segment.substring(1, optional ? segment.length - 1 : null);
-        if (name.isEmpty || !RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(name)) {
-          throw ArgumentError.value(pattern, 'path', 'Invalid path parameter "$segment".');
+        if (name.isEmpty ||
+            !RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(name)) {
+          throw ArgumentError.value(
+              pattern, 'path', 'Invalid path parameter "$segment".');
         }
         if (!parameterNames.add(name)) {
-          throw ArgumentError.value(pattern, 'path', 'Duplicate parameter "$name".');
+          throw ArgumentError.value(
+              pattern, 'path', 'Duplicate parameter "$name".');
         }
       } else if (segment.contains(':')) {
-        throw ArgumentError.value(pattern, 'path', 'Parameters must occupy a full segment.');
+        throw ArgumentError.value(
+            pattern, 'path', 'Parameters must occupy a full segment.');
       }
     }
   }
@@ -106,9 +112,7 @@ class LxRouteMatcher {
   static int _specificity(String pattern) {
     var score = 0;
     for (final segment in pattern.split('/').where((s) => s.isNotEmpty)) {
-      score += segment.startsWith(':')
-          ? (segment.endsWith('?') ? 1 : 2)
-          : 10;
+      score += segment.startsWith(':') ? (segment.endsWith('?') ? 1 : 2) : 10;
     }
     return score * 100 + pattern.length;
   }
