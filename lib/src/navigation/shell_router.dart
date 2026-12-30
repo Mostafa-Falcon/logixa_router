@@ -150,6 +150,9 @@ class LxShellRouter {
 
   /// Switches the active branch to [index], optionally resetting that branch's
   /// stack to its `initialLocation` when [resetToInitial] is `true`.
+  ///
+  /// When [resetToInitial] is enabled, guards on [index]'s `initialLocation`
+  /// run *before* switching the active branch or dismissing any root overlay.
   Future<void> selectBranch(
     int index, {
     bool resetToInitial = false,
@@ -157,6 +160,15 @@ class LxShellRouter {
   }) async {
     if (_disposed) return;
     RangeError.checkValidIndex(index, _branchRouters, 'index');
+
+    if (resetToInitial) {
+      final resetResult = await _branchRouters[index].go(
+        _branches[index].initialLocation,
+      );
+      if (!resetResult.isCommitted) {
+        return;
+      }
+    }
 
     var mutated = false;
     if (dismissRootOverlay && _rootRouter.stack.isNotEmpty) {
@@ -169,11 +181,6 @@ class LxShellRouter {
       mutated = true;
     }
 
-    if (resetToInitial) {
-      await _branchRouters[index].go(_branches[index].initialLocation);
-      mutated = false; // go() already fires _onChildChanged when mutated
-    }
-
     if (mutated) {
       _notifyListeners();
     }
@@ -181,6 +188,9 @@ class LxShellRouter {
 
   /// Navigates within a matching branch (switching to it automatically) or
   /// falls back to [rootRouter] when only root routes match [location].
+  ///
+  /// Branch switching happens atomically **after** guards approve navigation;
+  /// if a guard rejects the target, [_currentIndex] stays unchanged.
   Future<LxNavigationResult> go(String location, {Object? extra}) async {
     if (_disposed) {
       return LxNavigationResult(
@@ -190,23 +200,28 @@ class LxShellRouter {
       );
     }
 
-    // Check active branch first, then sibling branches, then root overlay.
+    // Active branch first.
     if (currentBranchRouter.matcher.match(location) != null) {
-      if (_rootRouter.stack.isNotEmpty) {
+      final result = await currentBranchRouter.go(location, extra: extra);
+      if (result.isCommitted && _rootRouter.stack.isNotEmpty) {
         _rootRouter.clearStack();
+        _notifyListeners();
       }
-      return currentBranchRouter.go(location, extra: extra);
+      return result;
     }
 
+    // Sibling branches next: switch index only if guards commit navigation.
     for (var i = 0; i < _branchRouters.length; i++) {
       if (i == _currentIndex) continue;
       if (_branchRouters[i].matcher.match(location) != null) {
-        if (_rootRouter.stack.isNotEmpty) {
-          _rootRouter.clearStack();
-        }
-        _currentIndex = i;
         final result = await _branchRouters[i].go(location, extra: extra);
-        _notifyListeners();
+        if (result.isCommitted) {
+          if (_rootRouter.stack.isNotEmpty) {
+            _rootRouter.clearStack();
+          }
+          _currentIndex = i;
+          _notifyListeners();
+        }
         return result;
       }
     }
@@ -214,18 +229,48 @@ class LxShellRouter {
     return _rootRouter.go(location, extra: extra);
   }
 
-  /// Pushes onto [rootRouter] if [useRootNavigator] is `true` (or the route is
-  /// only registered at root), otherwise pushes onto [currentBranchRouter].
+  /// Pushes onto [rootRouter] when [useRootNavigator] is `true`, otherwise
+  /// searches the active branch, sibling branches (switching branch atomically
+  /// if committed), and finally [rootRouter].
   Future<T?> push<T>(
     String location, {
     bool useRootNavigator = false,
     Object? extra,
-  }) {
-    if (useRootNavigator ||
-        (currentBranchRouter.matcher.match(location) == null &&
-            _rootRouter.matcher.match(location) != null)) {
+  }) async {
+    if (_disposed) return null;
+
+    if (useRootNavigator) {
       return _rootRouter.push<T>(location, extra: extra);
     }
+
+    if (currentBranchRouter.matcher.match(location) != null) {
+      return currentBranchRouter.push<T>(location, extra: extra);
+    }
+
+    for (var i = 0; i < _branchRouters.length; i++) {
+      if (i == _currentIndex) continue;
+      if (_branchRouters[i].matcher.match(location) != null) {
+        final (commitResult, popFuture) = _branchRouters[i].pushTrackable<T>(
+          location,
+          extra: extra,
+        );
+        final committed = await commitResult;
+        if (!committed.isCommitted) {
+          return null;
+        }
+        if (_rootRouter.stack.isNotEmpty) {
+          _rootRouter.clearStack();
+        }
+        _currentIndex = i;
+        _notifyListeners();
+        return popFuture;
+      }
+    }
+
+    if (_rootRouter.matcher.match(location) != null) {
+      return _rootRouter.push<T>(location, extra: extra);
+    }
+
     return currentBranchRouter.push<T>(location, extra: extra);
   }
 

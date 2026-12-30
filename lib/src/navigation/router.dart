@@ -159,6 +159,34 @@ class LxRouter {
     return popped as T?;
   }
 
+  /// Pushes [location] and returns both the guard/commit outcome and the
+  /// eventual pop result future so callers such as `LxShellRouter` can react
+  /// atomically once navigation commits while still awaiting pop results.
+  (Future<LxNavigationResult>, Future<T?>) pushTrackable<T>(
+    String location, {
+    Object? extra,
+  }) {
+    final completer = Completer<Object?>();
+    final navFuture = _navigate(
+      location,
+      _NavMutation.push,
+      extra: extra,
+      popCompleter: completer,
+    );
+    final popFuture = () async {
+      final result = await navFuture;
+      if (!result.isCommitted) {
+        if (!completer.isCompleted) {
+          completer.complete(null);
+        }
+        return null;
+      }
+      final popped = await completer.future;
+      return popped as T?;
+    }();
+    return (navFuture, popFuture);
+  }
+
   /// Pushes [location] and resolves once guards commit or reject/cancel the
   /// request, without awaiting pop completion.
   Future<LxNavigationResult> pushAndAwaitCommit(
@@ -274,7 +302,8 @@ class LxRouter {
   ];
 
   /// Restores stack entries synchronously from canonical URI strings produced
-  /// by [saveState].
+  /// by [saveState], safely skipping malformed or obsolete locations and
+  /// falling back to [notFoundLocation] when the entire snapshot is stale.
   void restoreState(List<String> locations) {
     if (_disposed) return;
     _activeRequestToken++;
@@ -283,9 +312,19 @@ class LxRouter {
     }
     _stack.clear();
     for (final loc in locations) {
-      final matched = _matcher.match(loc);
-      if (matched != null) {
-        _stack.add(LxNavigationEntry(id: ++_nextEntryId, match: matched));
+      try {
+        final matched = _matcher.match(loc);
+        if (matched != null) {
+          _stack.add(LxNavigationEntry(id: ++_nextEntryId, match: matched));
+        }
+      } on FormatException {
+        // Ignore stale or malformed URI strings from older persisted state.
+      }
+    }
+    if (_stack.isEmpty && notFoundLocation != null) {
+      final fallback = _matcher.match(notFoundLocation!);
+      if (fallback != null) {
+        _stack.add(LxNavigationEntry(id: ++_nextEntryId, match: fallback));
       }
     }
     _notifyListeners();

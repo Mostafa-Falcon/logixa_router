@@ -246,5 +246,80 @@ void main() {
         router.dispose();
       },
     );
+
+    test('shell.push routes across sibling branches and leaves branch index '
+        'unchanged when guards block navigation', () async {
+      var allowSettings = false;
+      final shell = LxShellRouter(
+        branches: [
+          const LxNavigationBranch(
+            name: 'orders',
+            initialLocation: '/orders',
+            routes: [
+              LxRoute(name: 'orders', path: '/orders'),
+              LxRoute(name: 'order-detail', path: '/orders/:id'),
+            ],
+          ),
+          LxNavigationBranch(
+            name: 'settings',
+            initialLocation: '/settings',
+            routes: [
+              const LxRoute(name: 'settings', path: '/settings'),
+              LxRoute(
+                name: 'billing',
+                path: '/settings/billing',
+                guards: [
+                  LxGuardCallback(
+                    (_) async => allowSettings
+                        ? const LxGuardResult.allow()
+                        : const LxGuardResult.reject(reason: 'denied'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(shell.dispose);
+
+      expect(shell.currentIndex, 0);
+
+      // Guard rejection on cross-branch push keeps user on Orders branch.
+      final blockedPush = await shell.push<String>('/settings/billing');
+      expect(blockedPush, isNull);
+      expect(shell.currentIndex, 0);
+      expect(shell.currentBranchRouter.current?.match.route.name, 'orders');
+
+      // Guard rejection on cross-branch go() also keeps currentIndex atomic.
+      final blockedGo = await shell.go('/settings/billing');
+      expect(blockedGo.isCommitted, isFalse);
+      expect(shell.currentIndex, 0);
+
+      // Once allowed, cross-branch push activates Settings and awaits result.
+      allowSettings = true;
+      final resultFuture = shell.push<String>('/settings/billing');
+      await Future<void>.delayed(Duration.zero);
+      expect(shell.currentIndex, 1);
+      expect(shell.currentBranchRouter.current?.match.route.name, 'billing');
+      expect(shell.pop<String>('saved'), isTrue);
+      expect(await resultFuture, 'saved');
+    });
+
+    test('LxRouter.restoreState ignores malformed URIs and restores notFound '
+        'when empty', () {
+      final router = LxRouter(
+        initialLocation: '/',
+        notFoundLocation: '/404',
+        routes: const [
+          LxRoute(name: 'home', path: '/'),
+          LxRoute(name: 'orders', path: '/orders'),
+          LxRoute(name: 'not-found', path: '/404'),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      router.restoreState(const ['::invalid::uri%%', '/does-not-exist']);
+      expect(router.current?.match.route.name, 'not-found');
+    });
   });
 }
