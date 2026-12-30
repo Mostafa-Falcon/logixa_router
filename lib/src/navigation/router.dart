@@ -69,6 +69,7 @@ class LxRouter {
   int _nextEntryId = 0;
   int _activeRequestToken = 0;
   bool _disposed = false;
+  int _notificationSuppressionDepth = 0;
 
   /// Underlying route matcher used for pattern matching and path building.
   LxRouteMatcher get matcher => _matcher;
@@ -330,6 +331,22 @@ class LxRouter {
     _notifyListeners();
   }
 
+  /// Runs [action] while suppressing listener notifications.
+  ///
+  /// Shell navigation uses this transaction boundary so child branch routers
+  /// can mutate their stacks before the shell commits its active index and
+  /// observers receive one final, consistent state.
+  Future<R> runWithNotificationsSuppressed<R>(
+    Future<R> Function() action,
+  ) async {
+    _notificationSuppressionDepth++;
+    try {
+      return await action();
+    } finally {
+      _notificationSuppressionDepth--;
+    }
+  }
+
   /// Async-friendly companion to [pop] matching Flutter navigator ergonomics.
   Future<bool> maybePop<T>([T? result]) async => pop<T>(result);
 
@@ -585,7 +602,7 @@ class LxRouter {
   }
 
   void _notifyListeners() {
-    if (_listeners.isEmpty) return;
+    if (_notificationSuppressionDepth > 0 || _listeners.isEmpty) return;
     final snapshot = List<void Function()>.of(_listeners);
     for (final listener in snapshot) {
       if (!_disposed && _listeners.contains(listener)) {

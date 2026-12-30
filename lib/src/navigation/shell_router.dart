@@ -161,29 +161,31 @@ class LxShellRouter {
     if (_disposed) return;
     RangeError.checkValidIndex(index, _branchRouters, 'index');
 
-    if (resetToInitial) {
-      final resetResult = await _branchRouters[index].go(
-        _branches[index].initialLocation,
-      );
-      if (!resetResult.isCommitted) {
-        return;
+    await _branchRouters[index].runWithNotificationsSuppressed(() async {
+      if (resetToInitial) {
+        final resetResult = await _branchRouters[index].go(
+          _branches[index].initialLocation,
+        );
+        if (!resetResult.isCommitted) {
+          return;
+        }
       }
-    }
 
-    var mutated = false;
-    if (dismissRootOverlay && _rootRouter.stack.isNotEmpty) {
-      _rootRouter.clearStack();
-      mutated = true;
-    }
+      var mutated = false;
+      if (dismissRootOverlay && _rootRouter.stack.isNotEmpty) {
+        _rootRouter.clearStack();
+        mutated = true;
+      }
 
-    if (_currentIndex != index) {
-      _currentIndex = index;
-      mutated = true;
-    }
+      if (_currentIndex != index) {
+        _currentIndex = index;
+        mutated = true;
+      }
 
-    if (mutated) {
-      _notifyListeners();
-    }
+      if (mutated) {
+        _notifyListeners();
+      }
+    });
   }
 
   /// Navigates within a matching branch (switching to it automatically) or
@@ -214,14 +216,22 @@ class LxShellRouter {
     for (var i = 0; i < _branchRouters.length; i++) {
       if (i == _currentIndex) continue;
       if (_branchRouters[i].matcher.match(location) != null) {
-        final result = await _branchRouters[i].go(location, extra: extra);
-        if (result.isCommitted) {
-          if (_rootRouter.stack.isNotEmpty) {
-            _rootRouter.clearStack();
-          }
-          _currentIndex = i;
-          _notifyListeners();
-        }
+        final result = await _branchRouters[i].runWithNotificationsSuppressed(
+          () async {
+            final navigation = await _branchRouters[i].go(
+              location,
+              extra: extra,
+            );
+            if (navigation.isCommitted) {
+              if (_rootRouter.stack.isNotEmpty) {
+                _rootRouter.clearStack();
+              }
+              _currentIndex = i;
+              _notifyListeners();
+            }
+            return navigation;
+          },
+        );
         return result;
       }
     }
@@ -250,19 +260,28 @@ class LxShellRouter {
     for (var i = 0; i < _branchRouters.length; i++) {
       if (i == _currentIndex) continue;
       if (_branchRouters[i].matcher.match(location) != null) {
-        final (commitResult, popFuture) = _branchRouters[i].pushTrackable<T>(
-          location,
-          extra: extra,
-        );
-        final committed = await commitResult;
-        if (!committed.isCommitted) {
+        late final Future<T?> popFuture;
+        final commitResult = await _branchRouters[i]
+            .runWithNotificationsSuppressed(() async {
+              final (navigation, result) = _branchRouters[i].pushTrackable<T>(
+                location,
+                extra: extra,
+              );
+              final committed = await navigation;
+              if (!committed.isCommitted) {
+                return committed;
+              }
+              if (_rootRouter.stack.isNotEmpty) {
+                _rootRouter.clearStack();
+              }
+              _currentIndex = i;
+              _notifyListeners();
+              popFuture = result;
+              return committed;
+            });
+        if (!commitResult.isCommitted) {
           return null;
         }
-        if (_rootRouter.stack.isNotEmpty) {
-          _rootRouter.clearStack();
-        }
-        _currentIndex = i;
-        _notifyListeners();
         return popFuture;
       }
     }
@@ -297,6 +316,10 @@ class LxShellRouter {
 
   /// Restores active branch and preserved stacks from a previous [saveState]
   /// snapshot.
+  ///
+  /// The snapshot is treated as untrusted persisted data: malformed shapes
+  /// (for example numbers in a stack or a non-list branches field) are ignored
+  /// instead of throwing a cast error.
   void restoreState(Map<String, Object?> snapshot) {
     if (_disposed) return;
     final rawIndex = snapshot['currentIndex'];
@@ -311,16 +334,21 @@ class LxShellRouter {
       for (var i = 0; i < count; i++) {
         final rawStack = rawBranches[i];
         if (rawStack is List) {
-          _branchRouters[i].restoreState(rawStack.cast<String>());
+          _branchRouters[i].restoreState(_stringLocations(rawStack));
         }
       }
     }
     final rawRoot = snapshot['root'];
     if (rawRoot is List) {
-      _rootRouter.restoreState(rawRoot.cast<String>());
+      _rootRouter.restoreState(_stringLocations(rawRoot));
     }
     _notifyListeners();
   }
+
+  static List<String> _stringLocations(List<Object?> raw) => <String>[
+    for (final item in raw)
+      if (item is String) item,
+  ];
 
   void _onChildChanged() {
     _notifyListeners();

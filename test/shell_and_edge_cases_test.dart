@@ -130,6 +130,90 @@ void main() {
       shell.dispose();
       restoredShell.dispose();
     });
+
+    test(
+      'shell listeners observe one consistent state on cross-branch go',
+      () async {
+        final shell = LxShellRouter(
+          branches: const [
+            LxNavigationBranch(
+              name: 'orders',
+              initialLocation: '/orders',
+              routes: [
+                LxRoute(name: 'orders', path: '/orders'),
+                LxRoute(name: 'order-detail', path: '/orders/:id'),
+              ],
+            ),
+            LxNavigationBranch(
+              name: 'settings',
+              initialLocation: '/settings',
+              routes: [
+                LxRoute(name: 'settings', path: '/settings'),
+                LxRoute(name: 'billing', path: '/settings/billing'),
+              ],
+            ),
+          ],
+        );
+        addTearDown(shell.dispose);
+
+        final observed = <(int index, String? location)>[];
+        shell.addListener(() {
+          observed.add((shell.currentIndex, shell.currentLocation));
+        });
+
+        final result = await shell.go('/settings/billing');
+        expect(result.isCommitted, isTrue);
+        expect(shell.currentIndex, 1);
+        expect(shell.currentLocation, '/settings/billing');
+        expect(observed, [(1, '/settings/billing')]);
+      },
+    );
+
+    test('restoreState ignores malformed shapes and non-string locations', () {
+      final shell = LxShellRouter(
+        branches: const [
+          LxNavigationBranch(
+            name: 'orders',
+            initialLocation: '/orders',
+            routes: [
+              LxRoute(name: 'orders', path: '/orders'),
+              LxRoute(name: 'order-detail', path: '/orders/:id'),
+            ],
+          ),
+          LxNavigationBranch(
+            name: 'settings',
+            initialLocation: '/settings',
+            routes: [
+              LxRoute(name: 'settings', path: '/settings'),
+              LxRoute(name: 'billing', path: '/settings/billing'),
+            ],
+          ),
+        ],
+        rootRoutes: const [LxRoute(name: 'auth-modal', path: '/auth-modal')],
+      );
+      addTearDown(shell.dispose);
+
+      expect(
+        () => shell.restoreState({
+          'currentIndex': 99,
+          'branches': [
+            [123, '/orders/77'],
+            'not-a-list',
+          ],
+          'root': [null, '/auth-modal', 42],
+        }),
+        returnsNormally,
+      );
+      expect(shell.currentIndex, 0);
+      expect(shell.currentLocation, '/auth-modal');
+      expect(shell.hasRootOverlay, isTrue);
+      expect(shell.branchAt(0).current?.location, '/orders/77');
+
+      expect(
+        () => shell.restoreState({'branches': 'not-a-list', 'root': 123}),
+        returnsNormally,
+      );
+    });
   });
 
   group('LxDeepLinkHandler & Concurrency Edge Matrix', () {
