@@ -1,15 +1,27 @@
 name: logixa_router
-description: A typed, predictable routing and navigation foundation for Dart and Flutter applications.
-version: 0.1.1
-repository: https://github.com/Mostafa-Falcon/logixa_router
+version: 0.2.2
+license: MIT
+homepage: https://logixa-ds.vercel.app/
+documentation: https://logixa-ds.vercel.app/
 issue_tracker: https://github.com/Mostafa-Falcon/logixa_router/issues
+repository: https://github.com/Mostafa-Falcon/logixa_router
+description: >-
+  Typed, predictable routing and pure-Dart navigation for Dart and Flutter:
+  route matching with constraints and wildcards, URI parsing and generation,
+  stack navigation with async guards and redirect loop detection.
 topics:
   - routing
   - navigation
-  - flutter
+  - dart
+  - uri
   - deep-links
+
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: ^3.13.0
+
+dependencies:
+  meta: ^1.11.0
+
 dev_dependencies:
-  lints: ^5.0.0
   test: ^1.25.0
+  very_good_analysis: ^8.0.0

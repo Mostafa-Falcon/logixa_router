@@ -1,0 +1,12 @@
+.dart_tool/
+.github/
+.idea/
+build/
+doc/
+*.iml
+*.zip
+
+# Public API snapshot and its generator script are developer tooling, not
+# part of the published package archive.
+public_api.snapshot
+scripts/

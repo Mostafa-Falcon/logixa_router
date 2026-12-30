@@ -1,7 +1,20 @@
-include: package:lints/recommended.yaml
+include: package:very_good_analysis/analysis_options.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - example/**
+  language:
+    strict-casts: true
+    strict-raw-types: true
+    strict-inference: true
+
 linter:
   rules:
-    avoid_print: true
-    always_declare_return_types: true
-    prefer_final_locals: true
+    lines_longer_than_80_chars: false
     public_member_api_docs: true
+    sort_pub_dependencies: true
+    # `for (final o in _observers) o.onX(...)` is the clearer form when the
+    # observer's callback body is a single statement per listener; a cascade
+    # would merge it into the preceding mutating call and hurt readability.
+    cascade_invocations: false

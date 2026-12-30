@@ -6,12 +6,14 @@ void main() {
     late LxRouteMatcher matcher;
 
     setUp(() {
-      matcher = LxRouteMatcher(routes: [
-        const LxRoute(name: 'home', path: '/'),
-        const LxRoute(name: 'users', path: '/users'),
-        const LxRoute(name: 'user', path: '/users/:id'),
-        const LxRoute(name: 'user-settings', path: '/users/:id/settings'),
-      ]);
+      matcher = LxRouteMatcher(
+        routes: [
+          const LxRoute(name: 'home', path: '/'),
+          const LxRoute(name: 'users', path: '/users'),
+          const LxRoute(name: 'user', path: '/users/:id'),
+          const LxRoute(name: 'user-settings', path: '/users/:id/settings'),
+        ],
+      );
     });
 
     test('matches root route', () {
@@ -26,10 +28,12 @@ void main() {
     });
 
     test('prefers more specific static route', () {
-      final result = LxRouteMatcher(routes: [
-        const LxRoute(name: 'dynamic', path: '/users/:id'),
-        const LxRoute(name: 'settings', path: '/users/settings'),
-      ]).match('/users/settings');
+      final result = LxRouteMatcher(
+        routes: [
+          const LxRoute(name: 'dynamic', path: '/users/:id'),
+          const LxRoute(name: 'settings', path: '/users/settings'),
+        ],
+      ).match('/users/settings');
 
       expect(result?.route.name, 'settings');
     });
@@ -48,10 +52,12 @@ void main() {
 
     test('rejects duplicate route names', () {
       expect(
-        () => LxRouteMatcher(routes: [
-          const LxRoute(name: 'same', path: '/a'),
-          const LxRoute(name: 'same', path: '/b'),
-        ]),
+        () => LxRouteMatcher(
+          routes: [
+            const LxRoute(name: 'same', path: '/a'),
+            const LxRoute(name: 'same', path: '/b'),
+          ],
+        ),
         throwsArgumentError,
       );
     });
