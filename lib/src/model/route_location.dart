@@ -1,5 +1,9 @@
 /// Parsed URI location used during route matching.
 class LxRouteLocation {
+  /// Creates an immutable parsed location.
+  ///
+  /// Prefer [LxRouteLocation.parse] for raw URI strings so normalization and
+  /// unmodifiable collections are applied consistently.
   const LxRouteLocation({
     required this.path,
     required this.pathSegments,

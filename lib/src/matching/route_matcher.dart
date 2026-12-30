@@ -4,6 +4,10 @@ import 'route_match.dart';
 
 /// Matches URI locations against a deterministic set of route declarations.
 class LxRouteMatcher {
+  /// Validates route names and patterns up front, then stores an immutable copy.
+  ///
+  /// Failing fast at construction avoids discovering duplicate names or
+  /// malformed patterns only when a user navigates at runtime.
   LxRouteMatcher({required List<LxRoute> routes})
       : routes = List.unmodifiable(routes) {
     final names = <String>{};
@@ -16,6 +20,7 @@ class LxRouteMatcher {
     }
   }
 
+  /// Declared routes in registration order, unmodifiable.
   final List<LxRoute> routes;
 
   /// Finds the highest-precedence route matching [location].
@@ -49,6 +54,9 @@ class LxRouteMatcher {
     );
   }
 
+  /// Looks up a declared route by its stable [name], or returns `null`.
+  ///
+  /// Named lookup lets callers navigate without hardcoding path patterns.
   LxRoute? byName(String name) {
     for (final route in routes) {
       if (route.name == name) return route;

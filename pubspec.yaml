@@ -1,6 +1,6 @@
 name: logixa_router
 description: A typed, predictable routing and navigation foundation for Dart and Flutter applications.
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/Mostafa-Falcon/logixa_router
 issue_tracker: https://github.com/Mostafa-Falcon/logixa_router/issues
 topics:

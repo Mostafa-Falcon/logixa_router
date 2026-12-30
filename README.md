@@ -13,7 +13,7 @@ A routing foundation for Dart and Flutter applications.
 - Guards, redirects, deep links, browser history, and restoration as separate capabilities.
 - No dependency on `logixa_state` or `logixa_design_system`.
 
-## Current scope (0.1.0-dev)
+## Current scope (0.1.1)
 
 Implemented in this initial foundation:
 - Immutable route definitions.
@@ -55,6 +55,14 @@ final match = router.match('/users/42?tab=activity');
 print(match?.route.name); // user-details
 print(match?.pathParameters['userId']); // 42
 print(match?.queryParameters['tab']); // activity
+```
+
+## Example
+
+A runnable example is available in [`example/main.dart`](example/main.dart):
+
+```bash
+dart run example/main.dart
 ```
 
 ## Engineering policy
