@@ -6,9 +6,9 @@ documentation: https://logixa-ds.vercel.app/
 issue_tracker: https://github.com/Mostafa-Falcon/logixa_router/issues
 repository: https://github.com/Mostafa-Falcon/logixa_router
 description: >-
-  Typed, predictable routing and pure-Dart navigation for Dart and Flutter:
-  route matching with constraints and wildcards, URI parsing and generation,
-  stack navigation with async guards and redirect loop detection.
+  Typed routing and pure-Dart navigation for Dart and Flutter: constrained
+  wildcard routes, URI parsing and generation, stack navigation, async guards
+  and deep links.
 topics:
   - routing
   - navigation
