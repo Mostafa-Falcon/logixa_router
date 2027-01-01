@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+
+- **Pub.dev pubspec points restored (150 -> 160).** The 0.3.0 archive was cut
+  from the pre-shorten `pubspec.yaml`, so its 212-character description lost the
+  `pubspec.yaml` section (10 points). The description is now 164 characters
+  (within pub.dev's 60-180 range) and the release is re-cut as 0.3.1. No code
+  changes.
+
 ## 0.3.0
 
 - **Stateful Shell & Nested Branch Stacks:** Added `LxShellRouter` and

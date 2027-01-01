@@ -19,7 +19,7 @@ A typed, predictable routing and pure-Dart navigation engine for Dart and Flutte
 
 ```yaml
 dependencies:
-  logixa_router: ^0.3.0
+  logixa_router: ^0.3.1
 ```
 
 ```dart
