@@ -45,8 +45,8 @@ Implemented and tested:
 - Pure-Dart `LxRouter` navigation engine (`go`, `push`, `pop`, `maybePop`, `replace`, `pushReplacement`, `popUntil`, named helpers) with sync/async `LxRouteGuard`s, redirect loop detection, concurrent & back-press cancellation, `notFoundLocation` fallback, stack `saveState`/`restoreState`, and `LxNavigationObserver`.
 - Stateful nested branch stacks (`LxShellRouter`, `LxNavigationBranch`) with root-overlay support and `LxDeepLinkHandler` scheme/host filtering.
 
-Planned next milestones:
-- Companion Flutter adapter package (`package:logixa_router_flutter` wrapping `RouterDelegate`, `RouteInformationParser`, `Navigator`, and transitions) so `logixa_router` remains 100% pure Dart.
+Flutter integration:
+- Companion Flutter adapter package [`logixa_router_flutter`](https://pub.dev/packages/logixa_router_flutter) (0.1.0): `RouterDelegate`, `RouteInformationParser` and `RouterConfig` bind this engine to Flutter's `Navigator` while `logixa_router` stays 100% pure Dart.
 
 ## Quick start
 
